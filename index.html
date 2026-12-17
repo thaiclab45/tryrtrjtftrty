@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#070b14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>TECH REPAIR PaySpeaker — Mobile TTS Soundbox App</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap');
+
+    :root { color-scheme: dark; }
+
+    body {
+      font-family: 'Inter', 'Noto Sans Thai', system-ui, -apple-system, sans-serif;
+      background-color: #070b14;
+      color: #f8fafc;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .pad-btn {
+      transition: transform 0.08s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+      box-shadow: 0 5px 0 0 rgba(0, 0, 0, 0.45);
+    }
+
+    .pad-btn:active,
+    .pad-btn.speaking-now {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 0 rgba(0, 0, 0, 0.45), 0 0 22px -2px rgba(16, 185, 129, 0.55);
+    }
+
+    @keyframes eqPulse {
+      0%, 100% { height: 22%; }
+      50% { height: 95%; }
+    }
+
+    .eq-bar {
+      width: 4px;
+      border-radius: 9999px;
+      background: #34d399;
+      height: 22%;
+    }
+
+    .is-speaking .eq-bar { animation: eqPulse 0.55s ease-in-out infinite; }
+    .is-speaking .eq-bar:nth-child(2) { animation-delay: 0.12s; }
+    .is-speaking .eq-bar:nth-child(3) { animation-delay: 0.24s; }
+    .is-speaking .eq-bar:nth-child(4) { animation-delay: 0.08s; }
+    .is-speaking .eq-bar:nth-child(5) { animation-delay: 0.2s; }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-950 text-slate-100 pb-20 md:pb-6">
+
+  <!-- Top App Bar -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/95 backdrop-blur-md">
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-sky-600 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+          <i data-lucide="smartphone" class="w-5 h-5 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white truncate">TECH REPAIR PaySpeaker</h1>
+            <span class="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Android & iOS Ready</span>
+          </div>
+          <p class="text-xs text-slate-400 truncate">ซาวด์บ็อกซ์แจ้งเตือนเงินเข้าบลูทูธ • Text-to-Speech ภาษาไทย</p>
+        </div>
+      </div>
+
+      <div class="flex items-center flex-wrap gap-2">
+        <select id="profileSelect" aria-label="เลือกโปรไฟล์ร้านค้า" class="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+          <option value="tech_repair">ร้านซ่อมสร้างสรรค์ (TECH REPAIR)</option>
+          <option value="wairun">ร้านวัยรุ่นสร้างตัว (นาทวี)</option>
+          <option value="trial">สาธิตตลาดนาทวี (7-Day Trial)</option>
+        </select>
+
+        <button id="btScanBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 text-xs font-semibold transition-colors">
+          <i data-lucide="bluetooth" class="w-3.5 h-3.5"></i>
+          <span id="btStatusLabel">เชื่อมต่อบลูทูธ</span>
+        </button>
+
+        <button id="stopSpeechBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-semibold transition-colors">
+          <i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i>
+          <span>หยุดพูด</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Desktop Navigation & Live Speech Subtitle -->
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <nav class="hidden md:flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <button type="button" data-tab="soundbox" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap bg-emerald-500 text-slate-950">🔊 ซาวด์บ็อกซ์ & แจ้งเตือน</button>
+        <button type="button" data-tab="sales" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap bg-slate-900 text-slate-400 hover:text-white border border-slate-800">🎙️ สาธิต & คู่มือเซลล์</button>
+        <button type="button" data-tab="catalog" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap bg-slate-900 text-slate-400 hover:text-white border border-slate-800">📦 รุ่นลำโพง & บลูทูธ</button>
+        <button type="button" data-tab="mobile" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap bg-slate-900 text-slate-400 hover:text-white border border-slate-800">📱 ติดตั้ง Android / iOS</button>
+      </nav>
+
+      <div id="speechStatusBox" class="flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 min-w-0 max-w-full sm:max-w-md">
+        <div id="eqVisualizer" class="flex items-end gap-0.5 h-4 shrink-0">
+          <span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span>
+        </div>
+        <span id="speechSubtitle" class="text-xs text-slate-300 truncate">พร้อมรับแจ้งเตือนเงินเข้าและอ่านออกเสียง (ภาษาไทย)</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-5">
+
+    <!-- ==================== TAB 1: SOUNDBOX & AUTO PARSER ==================== -->
+    <section id="tab-soundbox" class="space-y-5">
+      <!-- TTS Controls -->
+      <div class="rounded-2xl bg-slate-900/70 border border-slate-800 p-3.5 sm:p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-center">
+        <div>
+          <label for="voiceSelect" class="block text-[11px] font-medium text-slate-400 mb-1">เสียงพูด (Text-to-Speech)</label>
+          <select id="voiceSelect" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+            <option value="">กำลังโหลดเสียงภาษาไทย...</option>
+          </select>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+            <span>ความเร็วการพูด</span>
+            <span id="rateLabel" class="text-emerald-300 font-semibold tabular-nums">1.0x</span>
+          </div>
+          <input id="rateSlider" type="range" min="70" max="140" value="100" class="w-full h-1.5 bg-slate-800 rounded-lg cursor-pointer accent-emerald-500" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+            <span>โทนเสียง (Pitch)</span>
+            <span id="pitchLabel" class="text-sky-300 font-semibold tabular-nums">1.0</span>
+          </div>
+          <input id="pitchSlider" type="range" min="80" max="130" value="100" class="w-full h-1.5 bg-slate-800 rounded-lg cursor-pointer accent-sky-500" />
+        </div>
+
+        <div class="flex items-center justify-between sm:justify-end gap-3 pt-1 sm:pt-3">
+          <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+            <input id="chimeToggle" type="checkbox" checked class="w-4 h-4 rounded accent-emerald-500" />
+            <span>เสียงกระดิ่งก่อนพูด</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Bank Notification Auto-Parser (Android Notification Listener Simulator) -->
+      <div class="rounded-2xl bg-gradient-to-r from-emerald-500/10 via-slate-900 to-sky-500/10 border border-emerald-500/30 p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="bell-ring" class="w-4 h-4 text-emerald-400"></i>
+              <span>ตัวอ่านข้อความแจ้งเตือนธนาคารอัตโนมัติ (Notification Auto-TTS)</span>
+            </h2>
+            <p class="text-[11px] text-slate-400">จำลองการดักจับแจ้งเตือนจาก K PLUS, SCB, Krungthai, LINE เพื่ออ่านยอดเงินออกลำโพงบลูทูธอัตโนมัติ</p>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" data-sample-notif="K PLUS: เงินเข้าบัญชี XXX-x-x8686-3 จำนวน 500.00 บาท" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-medium">ทดสอบ K PLUS</button>
+            <button type="button" data-sample-notif="SCB EASY: คุณได้รับเงินโอน 1,250.00 บาท ผ่านพร้อมเพย์" class="px-2.5 py-1 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 text-violet-300 text-[11px] font-medium">ทดสอบ SCB</button>
+            <button type="button" data-sample-notif="LINE BK / Krungthai: ยอดเงินเข้า 200 บาท" class="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 text-[11px] font-medium">ทดสอบ LINE</button>
+          </div>
+        </div>
+
+        <form id="notifParserForm" class="flex flex-col sm:flex-row gap-2">
+          <input id="notifInput" type="text" placeholder="วางข้อความแจ้งเตือนธนาคาร/SMS เช่น K PLUS เงินเข้า 350 บาท..." class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs whitespace-nowrap transition-colors">
+            อ่านและประกาศทันที
+          </button>
+        </form>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Quick Payment Pads -->
+        <div class="lg:col-span-7 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="zap" class="w-4 h-4 text-emerald-400"></i>
+              <span>ปุ่มประกาศยอดเงินด่วน (TECH REPAIR & วัยรุ่นสร้างตัว)</span>
+            </h2>
+          </div>
+          <div id="quickPadsGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+        </div>
+
+        <!-- Custom Amount & Transaction Log -->
+        <div class="lg:col-span-5 space-y-4">
+          <form id="customTtsForm" class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4 space-y-3">
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="megaphone" class="w-4 h-4 text-sky-400"></i>
+              <span>กำหนดยอดเงิน & ธนาคารเอง</span>
+            </h2>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label for="customAmount" class="block text-[11px] text-slate-400 mb-1">จำนวนเงิน (บาท)</label>
+                <input id="customAmount" type="number" min="1" step="0.01" value="250" required class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm font-bold text-emerald-300 focus:outline-none focus:border-emerald-500" />
+              </div>
+              <div>
+                <label for="customBank" class="block text-[11px] text-slate-400 mb-1">ช่องทางรับเงิน</label>
+                <select id="customBank" class="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+                  <option value="พร้อมเพย์">พร้อมเพย์ (PromptPay)</option>
+                  <option value="กสิกรไทย เคพลัส">กสิกรไทย (K PLUS)</option>
+                  <option value="ไทยพาณิชย์ เอสซีบี">ไทยพาณิชย์ (SCB EASY)</option>
+                  <option value="กรุงไทย เน็กซ์">กรุงไทย (Krungthai NEXT)</option>
+                  <option value="ไลน์แจ้งเตือน">LINE แจ้งเตือน</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label for="customTemplate" class="block text-[11px] text-slate-400 mb-1">รูปแบบประโยคแจ้งเตือน</label>
+              <select id="customTemplate" class="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+                <option value="std">ได้รับเงินโอนเข้าบัญชี {bank} จำนวน {amount} บาท เรียบร้อยแล้วค่ะ</option>
+                <option value="fast">เงินเข้า {amount} บาท ผ่าน {bank} ค่ะ</option>
+                <option value="shop">ขอบคุณค่ะ {shop} ได้รับยอดเงิน {amount} บาท แล้วค่ะ</option>
+              </select>
+            </div>
+
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition-colors flex items-center justify-center gap-2">
+              <i data-lucide="volume-2" class="w-4 h-4"></i>
+              <span>ประกาศเสียงเงินเข้า</span>
+            </button>
+          </form>
+
+          <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-sm font-bold text-white">ประวัติเสียงประกาศวันนี้</h3>
+                <p class="text-[11px] text-slate-400">ยอดรวม: <strong id="totalAnnounced" class="text-emerald-400">0 บาท</strong> (<span id="countAnnounced">0</span> รายการ)</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button id="exportCsvBtn" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300 font-medium">ส่งออก CSV</button>
+                <button id="clearLogBtn" type="button" class="text-xs text-slate-400 hover:text-rose-300">ล้าง</button>
+              </div>
+            </div>
+            <div id="txLogList" class="space-y-2 max-h-56 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: SALES PITCH ==================== -->
+    <section id="tab-sales" class="hidden space-y-5">
+      <div class="rounded-2xl bg-gradient-to-r from-sky-500/15 to-emerald-500/10 border border-sky-500/30 p-4">
+        <h2 class="text-sm sm:text-base font-bold text-white">ชุดเสียงสาธิตและบทพูดทีมขายสนาม (Sales Kit V2)</h2>
+        <p class="text-xs text-slate-300 mt-0.5">กดที่การ์ดแต่ละข้อเพื่ออ่านออกเสียงสาธิตให้ลูกค้าหน้าร้านฟังผ่านลำโพงบลูทูธ</p>
+      </div>
+      <div class="space-y-3">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">1. บทพูดนำเสนอ 3 ขั้นตอน</h3>
+        <div id="pitchPadsGrid" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
+      </div>
+      <div class="space-y-3">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-amber-400">2. แนวทางตอบข้อโต้แย้ง</h3>
+        <div id="objectionPadsGrid" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: CATALOG & BLUETOOTH SETUP ==================== -->
+    <section id="tab-catalog" class="hidden space-y-5">
+      <div class="space-y-3">
+        <h2 class="text-sm sm:text-base font-bold text-white">รุ่นลำโพงแจ้งเตือนและแพ็กเกจ (ข้อมูลจาก Google Drive)</h2>
+        <div id="catalogGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4 sm:p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white flex items-center gap-2"><i data-lucide="list-checks" class="w-4 h-4 text-sky-400"></i><span>ขั้นตอนตั้งค่าบลูทูธหน้างาน (5 ขั้นตอน)</span></h3>
+            <button id="readSetupBtn" type="button" class="text-xs text-emerald-300 hover:underline font-medium">🔊 อ่านออกเสียง</button>
+          </div>
+          <div id="setupChecklist" class="space-y-2.5 text-xs text-slate-300"></div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4 sm:p-5 space-y-3">
+          <h3 class="text-sm font-bold text-white flex items-center gap-2"><i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i><span>ศูนย์บริการ TECH REPAIR นาทวี & มาตรฐาน SLA</span></h3>
+          <ul class="space-y-2 text-xs text-slate-300">
+            <li>✅ <strong>เครื่องสำรองเปลี่ยนด่วน:</strong> เปลี่ยนเครื่องใหม่ให้ทันทีภายใน 24 ชม.</li>
+            <li>✅ <strong>ปรับตั้งค่าฟรี:</strong> ตั้งค่าระบบเครือข่าย/แอปธนาคารฟรีตลอดอายุการใช้งาน</li>
+            <li>✅ <strong>ส่ง + สอนถึงหน้าร้าน:</strong> ฟรีเฉพาะพื้นที่ อ.นาทวี จ.สงขลา</li>
+          </ul>
+          <div class="pt-2 border-t border-slate-800 text-xs text-slate-400 space-y-1">
+            <p><strong class="text-slate-200">ผู้ดูแล:</strong> นายฮะซัล หลงสลำ (ช่างซัน) • รหัส TR001</p>
+            <p><strong class="text-slate-200">ที่ตั้ง:</strong> หน้าดินทองรีสอร์ท ต.นาทวี อ.นาทวี จ.สงขลา 90160</p>
+            <p><strong class="text-slate-200">โทร / LINE:</strong> <span class="text-emerald-300 font-semibold">061-345-1173</span></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: ANDROID / iOS & STORE DEPLOY ==================== -->
+    <section id="tab-mobile" class="hidden space-y-5">
+      <div class="rounded-2xl bg-gradient-to-r from-emerald-500/15 to-sky-500/15 border border-emerald-500/30 p-4 sm:p-5">
+        <h2 class="text-base font-bold text-white">การใช้งานบน Android / iOS และการนำขึ้น Google Play & App Store</h2>
+        <p class="text-xs text-slate-300 mt-1">แอปนี้รองรับทั้งการติดตั้งเป็นแอปบนมือถือทันที (PWA) และการแพ็กเกจด้วย Capacitor เพื่อสร้างไฟล์ <code>.aab</code> ส่งขึ้น Google Play Store และ <code>.ipa</code> ส่งขึ้น Apple App Store</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4 space-y-2.5">
+          <h3 class="text-sm font-bold text-emerald-300 flex items-center gap-2"><i data-lucide="smartphone" class="w-4 h-4"></i><span>ติดตั้งลงมือถือทันที (PWA — Android & iOS)</span></h3>
+          <ol class="list-decimal list-inside space-y-1.5 text-xs text-slate-300 leading-relaxed">
+            <li><strong>Android (Chrome):</strong> เปิดหน้าเว็บแอป → กดเมนู <strong>⋮</strong> → เลือก <strong>"เพิ่มลงในหน้าจอหลัก" (Install App)</strong></li>
+            <li><strong>iPhone / iPad (Safari):</strong> กดปุ่ม <strong>แชร์ (Share)</strong> → เลือก <strong>"เพิ่มไปยังหน้าจอโฮม" (Add to Home Screen)</strong></li>
+            <li>เชื่อมต่อมือถือกับลำโพงบลูทูธของร้าน จากนั้นเปิดแอปใช้งานได้เต็มหน้าจอเหมือนแอป Native</li>
+          </ol>
+        </div>
+
+        <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4 space-y-2.5">
+          <h3 class="text-sm font-bold text-sky-300 flex items-center gap-2"><i data-lucide="package" class="w-4 h-4"></i><span>สร้างไฟล์ .AAB (Google Play) & .IPA (App Store)</span></h3>
+          <p class="text-xs text-slate-400">ดาวน์โหลดไฟล์โปรเจกต์ Capacitor (<code>.zip</code>) ที่แนบให้ แล้วรันคำสั่งในเครื่องคอมพิวเตอร์ของคุณ:</p>
+          <pre class="p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-emerald-300 overflow-x-auto">npm install
+npx cap sync
+npx cap open android   # สร้าง .aab ส่ง Google Play
+npx cap open ios       # สร้าง .ipa ส่ง App Store (บน Mac)</pre>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 grid grid-cols-4 text-[11px]">
+    <button type="button" data-tab="soundbox" class="tab-btn-mobile py-2.5 flex flex-col items-center gap-1 text-emerald-400 font-semibold">
+      <i data-lucide="volume-2" class="w-4 h-4"></i><span>ซาวด์บ็อกซ์</span>
+    </button>
+    <button type="button" data-tab="sales" class="tab-btn-mobile py-2.5 flex flex-col items-center gap-1 text-slate-400">
+      <i data-lucide="mic" class="w-4 h-4"></i><span>สาธิตขาย</span>
+    </button>
+    <button type="button" data-tab="catalog" class="tab-btn-mobile py-2.5 flex flex-col items-center gap-1 text-slate-400">
+      <i data-lucide="speaker" class="w-4 h-4"></i><span>รุ่น/ตั้งค่า</span>
+    </button>
+    <button type="button" data-tab="mobile" class="tab-btn-mobile py-2.5 flex flex-col items-center gap-1 text-slate-400">
+      <i data-lucide="download" class="w-4 h-4"></i><span>ลงมือถือ</span>
+    </button>
+  </nav>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-16 md:bottom-5 right-5 z-50 hidden items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-medium text-white shadow-xl">
+    <span id="toastText"></span>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'techrepair_payspeaker_mobile_v1';
+
+    const STORE_PROFILES = {
+      tech_repair: { name: 'ร้านซ่อมสร้างสรรค์ เทครีแพร์', short: 'TECH REPAIR' },
+      wairun: { name: 'ร้านวัยรุ่นสร้างตัว', short: 'วัยรุ่นสร้างตัว' },
+      trial: { name: 'ร้านค้าทดลองใช้งาน', short: 'สาธิตตลาดนาทวี' }
+    };
+
+    const QUICK_PADS = [
+      { id: 'p40',   amount: 40,   bank: 'พร้อมเพย์',          note: 'น้ำไม่ผสม (วัยรุ่นสร้างตัว)', color: 'emerald' },
+      { id: 'p50',   amount: 50,   bank: 'พร้อมเพย์',          note: 'น้ำผสม (วัยรุ่นสร้างตัว)',    color: 'emerald' },
+      { id: 'p100',  amount: 100,  bank: 'กสิกรไทย เคพลัส',    note: 'ยอดขายหน้าร้าน',              color: 'sky' },
+      { id: 'p200',  amount: 200,  bank: 'พร้อมเพย์',          note: 'มัดจำทดลองใช้ 7 วัน',          color: 'amber' },
+      { id: 'p500',  amount: 500,  bank: 'ไทยพาณิชย์ เอสซีบี', note: 'ยอดโอนลูกค้าร้านค้า',         color: 'violet' },
+      { id: 'p600',  amount: 600,  bank: 'พร้อมเพย์',          note: 'ปิดยอดลำโพงวันที่ 7',          color: 'amber' },
+      { id: 'p800',  amount: 800,  bank: 'กสิกรไทย เคพลัส',    note: 'แพ็กเกจมาตรฐานพร้อมเซ็ต',      color: 'sky' },
+      { id: 'p1290', amount: 1290, bank: 'พร้อมเพย์',          note: 'รุ่น Mini Soundbox',          color: 'fuchsia' },
+      { id: 'p1590', amount: 1590, bank: 'กรุงไทย เน็กซ์',     note: 'รุ่น Soundbox Pro 4G',        color: 'rose' },
+      { id: 'p2290', amount: 2290, bank: 'พร้อมเพย์',          note: 'รุ่น Display 2in1 จอ LED',     color: 'violet' }
+    ];
+
+    const SALES_PITCH_CARDS = [
+      { id: 'pitch1', title: 'ขั้นตอนที่ 1: เปิดประเด็น', speech: 'สวัสดีครับพี่ ขอเวลา 30 วินาทีครับ เวลาขายของยุ่งๆ พอลูกค้าโอนเงิน ต้องคอยล้างมือมาจับมือถือดูสลิป หรือมองไม่ถนัดใช่ไหมครับ ลำโพงแจ้งเตือนเงินเข้าช่วยได้ครับ' },
+      { id: 'pitch2', title: 'ขั้นตอนที่ 2: สาธิตเสียงตัวอย่าง', speech: 'ลองฟังเสียงตัวอย่างครับ พอลูกค้าสแกนจ่ายปุ๊บ ลำโพงจะประกาศยอดเงินทันทีว่า ได้รับเงินโอนเข้าบัญชี จำนวน 500 บาท เรียบร้อยแล้วค่ะ ไม่ต้องกดดูจอ ไม่ต้องกลัวสลิปปลอมครับ' },
+      { id: 'pitch3', title: 'ขั้นตอนที่ 3: ปิดการขาย (ทดลอง 7 วัน)', speech: 'วันนี้ผมเซ็ตระบบเชื่อมต่อบลูทูธกับมือถือให้พร้อมใช้งานหน้าแผงได้เลยครับ โปรทดลองใช้ 7 วัน วางมัดจำเพียง 200 บาท ไม่พอใจยินดีคืนเงินมัดจำเต็มจำนวนครับ' }
+    ];
+
+    const OBJECTION_CARDS = [
+      { id: 'obj1', title: '"ใช้เสียงมือถือเดิมก็พอ"', speech: 'เสียงมือถือเบามากครับ ยิ่งตลาดคนเยอะจะไม่ได้ยิน ตัวลำโพงบลูทูธเสียงดังชัดเจนถึง 105 เดซิเบล เดินขายของอยู่หลังร้านก็ได้ยินชัดเจนครับ' },
+      { id: 'obj2', title: '"ตั้งค่าไม่เป็น กลัวใช้ยาก"', speech: 'ไม่ต้องห่วงเลยครับ ทีมงานเทครีแพร์ตั้งค่าเชื่อมต่อบลูทูธและเปิดเสียงแอปธนาคารให้พร้อมใช้งานหน้าแผงภายใน 2 นาที มีช่างซันดูแลหลังการขายให้ตลอดครับ' },
+      { id: 'obj3', title: '"รองรับแอปธนาคารที่ใช้ไหม"', speech: 'รองรับเสียงแจ้งเตือนจากแอปธนาคารหลักทุกธนาคารครับ ทั้งกสิกรไทย เคพลัส, ไทยพาณิชย์ เอสซีบี, กรุงไทย เน็กซ์ และไลน์แจ้งเตือนเงินเข้าครับ' }
+    ];
+
+    const PRODUCT_MODELS = [
+      { name: 'แพ็กเกจมาตรฐาน (ลงพื้นที่)', spec: 'ตัวเครื่อง + เซ็ตระบบฟรี • ทดลอง 7 วัน มัดจำ 200 บ. (ที่เหลือ 600 บ. วันที่ 7)', price: '฿800', badge: 'คุ้มค่า' },
+      { name: 'Mini Soundbox', spec: 'Wi-Fi 2.4GHz • ความดัง 85 dB • กะทัดรัดพกพาง่าย', price: '฿1,290', badge: 'เริ่มต้น' },
+      { name: 'Soundbox Pro 4G', spec: 'Wi-Fi + SIM 4G • ความดัง 105 dB • แบต 24 ชม.', price: '฿1,590', badge: 'รุ่นฮิต ⭐' },
+      { name: 'Display 2in1', spec: 'Wi-Fi + 4G + จอ LED แสดงตัวเลข • ความดัง 110 dB', price: '฿2,290', badge: 'พรีเมียม' }
+    ];
+
+    const SETUP_STEPS = [
+      'เปิดลำโพงและเชื่อมต่อ Bluetooth บนมือถือ Android / iOS ให้เรียบร้อย',
+      'เข้า ตั้งค่า (Settings) > การแจ้งเตือน เปิดอนุญาตแจ้งเตือนจากแอปธนาคารและ LINE',
+      'เปิดเสียงแจ้งเตือนในแอปธนาคาร (K PLUS / SCB EASY / Krungthai NEXT) หรือ LINE Connext',
+      'เร่งระดับเสียง มีเดีย / การสื่อสาร (Media Volume) บนมือถือให้สุด',
+      'กดปุ่มทดสอบประกาศเสียงในแอปนี้เพื่อเช็กความดังผ่านลำโพง'
+    ];
+
+    const PAD_STYLES = {
+      emerald: 'from-emerald-500/20 to-emerald-600/5 border-emerald-500/40 hover:border-emerald-400',
+      sky:     'from-sky-500/20 to-sky-600/5 border-sky-500/40 hover:border-sky-400',
+      amber:   'from-amber-500/20 to-amber-600/5 border-amber-500/40 hover:border-amber-400',
+      violet:  'from-violet-500/20 to-violet-600/5 border-violet-500/40 hover:border-violet-400',
+      fuchsia: 'from-fuchsia-500/20 to-fuchsia-600/5 border-fuchsia-500/40 hover:border-fuchsia-400',
+      rose:    'from-rose-500/20 to-rose-600/5 border-rose-500/40 hover:border-rose-400'
+    };
+
+    let state = {
+      profile: 'tech_repair',
+      activeTab: 'soundbox',
+      rate: 1.0,
+      pitch: 1.0,
+      chime: true,
+      selectedVoiceURI: '',
+      voices: [],
+      logs: []
+    };
+
+    let audioCtx = null;
+    let speakTimer = null;
+
+    function playNotificationChime() {
+      if (!state.chime) return;
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!audioCtx) audioCtx = new AudioContextClass();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        [880, 1174.66].forEach((f, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          const t = now + idx * 0.11;
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, t);
+          gain.gain.setValueAtTime(0.32, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+          osc.connect(gain); gain.connect(audioCtx.destination);
+          osc.start(t); osc.stop(t + 0.4);
+        });
+      } catch (_) {}
+    }
+
+    function loadVoices() {
+      if (!('speechSynthesis' in window)) return;
+      const all = window.speechSynthesis.getVoices() || [];
+      state.voices = [...all].sort((a, b) => (a.lang.toLowerCase().startsWith('th') ? 0 : 1) - (b.lang.toLowerCase().startsWith('th') ? 0 : 1));
+      const select = document.getElementById('voiceSelect');
+      if (state.voices.length === 0) {
+        select.innerHTML = '<option value="">ค่าเริ่มต้นของระบบ (ภาษาไทย)</option>';
+        return;
+      }
+      select.innerHTML = state.voices.map(v => `<option value="${escapeHtml(v.voiceURI)}">${v.lang.toLowerCase().startsWith('th') ? '🇹🇭 ' : ''}${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`).join('');
+      if (!state.selectedVoiceURI) {
+        const th = state.voices.find(v => v.lang.toLowerCase().startsWith('th'));
+        if (th) state.selectedVoiceURI = th.voiceURI;
+      }
+      if (state.selectedVoiceURI) select.value = state.selectedVoiceURI;
+    }
+
+    function stopSpeaking() {
+      clearTimeout(speakTimer);
+      if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch (_) {} }
+      setSpeakingVisual(false, 'หยุดอ่านออกเสียงแล้ว', null);
+    }
+
+    function speakText(text, activeCardId = null) {
+      stopSpeaking();
+      playNotificationChime();
+      setSpeakingVisual(true, text, activeCardId);
+      speakTimer = setTimeout(() => {
+        if (!('speechSynthesis' in window)) {
+          showToast('เบราว์เซอร์นี้ไม่รองรับ TTS');
+          setTimeout(() => setSpeakingVisual(false, text, null), 2000);
+          return;
+        }
+        try {
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = 'th-TH';
+          utter.rate = state.rate;
+          utter.pitch = state.pitch;
+          if (state.selectedVoiceURI) {
+            const found = state.voices.find(v => v.voiceURI === state.selectedVoiceURI);
+            if (found) utter.voice = found;
+          }
+          utter.onend = () => setSpeakingVisual(false, text, null);
+          utter.onerror = () => setSpeakingVisual(false, text, null);
+          window.speechSynthesis.speak(utter);
+        } catch (_) {
+          setSpeakingVisual(false, text, null);
+        }
+      }, state.chime ? 260 : 20);
+    }
+
+    function setSpeakingVisual(isSpeaking, subtitle, activeCardId) {
+      const box = document.getElementById('speechStatusBox');
+      const subEl = document.getElementById('speechSubtitle');
+      document.querySelectorAll('.speaking-now').forEach(el => el.classList.remove('speaking-now'));
+      if (isSpeaking) {
+        box.classList.add('is-speaking', 'border-emerald-500/50');
+        subEl.textContent = `กำลังพูด: "${subtitle}"`;
+        if (activeCardId) {
+          const card = document.querySelector(`[data-speak-id="${activeCardId}"]`);
+          if (card) card.classList.add('speaking-now');
+        }
+      } else {
+        box.classList.remove('is-speaking', 'border-emerald-500/50');
+        subEl.textContent = subtitle || 'พร้อมรับแจ้งเตือนเงินเข้า';
+      }
+    }
+
+    function announcePayment(amount, bank, templateKey = 'std', cardId = null) {
+      const num = Number(amount);
+      if (!num || num <= 0) return;
+      const formatted = num.toLocaleString('th-TH');
+      const shopName = STORE_PROFILES[state.profile].name;
+      let text = templateKey === 'fast'
+        ? `เงินเข้า ${formatted} บาท ผ่าน ${bank} ค่ะ`
+        : templateKey === 'shop'
+          ? `ขอบคุณค่ะ ${shopName} ได้รับยอดเงิน ${formatted} บาท แล้วค่ะ`
+          : `ได้รับเงินโอนเข้าบัญชี ${bank} จำนวน ${formatted} บาท เรียบร้อยแล้วค่ะ`;
+
+      speakText(text, cardId);
+      const timeStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      state.logs.unshift({ amount: num, bank, text, time: timeStr });
+      if (state.logs.length > 50) state.logs.pop();
+      savePrefs();
+      renderLogs();
+    }
+
+    function parseBankNotification(raw) {
+      const text = String(raw || '').trim();
+      if (!text) return;
+      let bank = 'พร้อมเพย์';
+      if (/k\s*plus|กสิกร/i.test(text)) bank = 'กสิกรไทย เคพลัส';
+      else if (/scb|ไทยพาณิชย์/i.test(text)) bank = 'ไทยพาณิชย์ เอสซีบี';
+      else if (/krungthai|กรุงไทย/i.test(text)) bank = 'กรุงไทย เน็กซ์';
+      else if (/line/i.test(text)) bank = 'ไลน์แจ้งเตือน';
+
+      const match = text.replace(/,/g, '').match(/(\d+(?:\.\d{1,2})?)\s*(?:บาท|thb|฿)?/i);
+      const numbers = text.replace(/,/g, '').match(/\d+(?:\.\d{1,2})?/g);
+      let amount = 0;
+      if (numbers && numbers.length > 0) {
+        // Pick the last or largest number that isn't an account fragment
+        const candidates = numbers.map(Number).filter(n => n > 0 && n < 10000000);
+        amount = candidates[candidates.length - 1] || 0;
+      } else if (match) {
+        amount = Number(match[1]);
+      }
+
+      if (amount > 0) {
+        announcePayment(amount, bank, 'std');
+      } else {
+        showToast('ไม่พบตัวเลขยอดเงินในข้อความ ลองใส่ตัวเลขเช่น 500 บาท');
+      }
+    }
+
+    function renderLogs() {
+      const list = document.getElementById('txLogList');
+      const total = state.logs.reduce((acc, item) => acc + item.amount, 0);
+      document.getElementById('totalAnnounced').textContent = `${total.toLocaleString('th-TH')} บาท`;
+      document.getElementById('countAnnounced').textContent = String(state.logs.length);
+      if (state.logs.length === 0) {
+        list.innerHTML = '<p class="text-xs text-slate-500 text-center py-6">ยังไม่มีรายการประกาศ กดปุ่มยอดเงินเพื่อทดสอบได้เลย</p>';
+        return;
+      }
+      list.innerHTML = state.logs.map((item, idx) => `
+        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800/80">
+          <div class="min-w-0">
+            <div class="text-xs font-semibold text-white truncate">${escapeHtml(item.bank)} • <span class="text-emerald-400">+฿${item.amount.toLocaleString('th-TH')}</span></div>
+            <div class="text-[11px] text-slate-400 truncate">${escapeHtml(item.text)}</div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="text-[10px] text-slate-500 tabular-nums">${item.time}</span>
+            <button type="button" data-replay-idx="${idx}" title="พูดซ้ำ" class="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-emerald-300"><i data-lucide="volume-2" class="w-3.5 h-3.5"></i></button>
+          </div>
+        </div>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    function renderQuickPads() {
+      document.getElementById('quickPadsGrid').innerHTML = QUICK_PADS.map(p => `
+        <button type="button" data-speak-id="${p.id}" data-amount="${p.amount}" data-bank="${escapeHtml(p.bank)}"
+          class="pad-btn text-left rounded-2xl border bg-gradient-to-br ${PAD_STYLES[p.color] || PAD_STYLES.emerald} p-3.5 flex flex-col justify-between min-h-[100px]">
+          <div class="flex items-center justify-between w-full">
+            <span class="text-lg sm:text-xl font-extrabold text-white tabular-nums">฿${p.amount.toLocaleString('th-TH')}</span>
+            <i data-lucide="volume-2" class="w-4 h-4 text-slate-300"></i>
+          </div>
+          <div class="mt-2">
+            <div class="text-xs font-semibold text-slate-100 truncate">${escapeHtml(p.bank)}</div>
+            <div class="text-[11px] text-slate-400 truncate">${escapeHtml(p.note)}</div>
+          </div>
+        </button>
+      `).join('');
+    }
+
+    function renderSalesCards() {
+      const renderGroup = (items, containerId, accent) => {
+        document.getElementById(containerId).innerHTML = items.map(item => `
+          <button type="button" data-speak-id="${item.id}" data-speech="${escapeHtml(item.speech)}"
+            class="pad-btn text-left rounded-2xl border border-slate-800 hover:border-${accent}-500/50 bg-slate-900/80 p-4 flex flex-col justify-between gap-3">
+            <div class="flex items-start justify-between gap-2">
+              <span class="text-xs font-bold text-${accent}-300">${escapeHtml(item.title)}</span>
+              <i data-lucide="play-circle" class="w-4 h-4 text-${accent}-400 shrink-0"></i>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">"${escapeHtml(item.speech)}"</p>
+          </button>
+        `).join('');
+      };
+      renderGroup(SALES_PITCH_CARDS, 'pitchPadsGrid', 'sky');
+      renderGroup(OBJECTION_CARDS, 'objectionPadsGrid', 'amber');
+    }
+
+    function renderCatalog() {
+      document.getElementById('catalogGrid').innerHTML = PRODUCT_MODELS.map(m => `
+        <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4 flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">${escapeHtml(m.badge)}</span>
+              <span class="text-base font-extrabold text-white">${escapeHtml(m.price)}</span>
+            </div>
+            <h3 class="text-sm font-bold text-white">${escapeHtml(m.name)}</h3>
+            <p class="text-xs text-slate-400 mt-1 leading-relaxed">${escapeHtml(m.spec)}</p>
+          </div>
+          <button type="button" data-demo-price="${escapeHtml(m.price)}" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-emerald-300 transition-colors">🔊 ทดลองเสียงรุ่นนี้</button>
+        </div>
+      `).join('');
+
+      document.getElementById('setupChecklist').innerHTML = SETUP_STEPS.map((step, i) => `
+        <label class="flex items-start gap-2.5 p-2 rounded-xl bg-slate-950/60 border border-slate-800/70 cursor-pointer hover:border-slate-700">
+          <input type="checkbox" class="mt-0.5 w-4 h-4 rounded accent-sky-500 shrink-0" />
+          <span><strong class="text-sky-300">ขั้นตอน ${i + 1}:</strong> ${escapeHtml(step)}</span>
+        </label>
+      `).join('');
+    }
+
+    function switchTab(tabId) {
+      state.activeTab = tabId;
+      ['soundbox', 'sales', 'catalog', 'mobile'].forEach(id => {
+        document.getElementById(`tab-${id}`).classList.toggle('hidden', id !== tabId);
+      });
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabId;
+        btn.className = active
+          ? 'tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap bg-emerald-500 text-slate-950'
+          : 'tab-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap bg-slate-900 text-slate-400 hover:text-white border border-slate-800';
+      });
+      document.querySelectorAll('.tab-btn-mobile').forEach(btn => {
+        const active = btn.dataset.tab === tabId;
+        btn.className = active
+          ? 'tab-btn-mobile py-2.5 flex flex-col items-center gap-1 text-emerald-400 font-semibold'
+          : 'tab-btn-mobile py-2.5 flex flex-col items-center gap-1 text-slate-400';
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      toast.classList.remove('hidden'); toast.classList.add('flex');
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => { toast.classList.add('hidden'); toast.classList.remove('flex'); }, 2800);
+    }
+
+    function savePrefs() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          profile: state.profile, rate: state.rate, pitch: state.pitch, chime: state.chime, logs: state.logs.slice(0, 20)
+        }));
+      } catch (_) {}
+    }
+
+    function loadPrefs() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const d = JSON.parse(raw);
+        if (d.profile && STORE_PROFILES[d.profile]) state.profile = d.profile;
+        if (typeof d.rate === 'number') state.rate = d.rate;
+        if (typeof d.pitch === 'number') state.pitch = d.pitch;
+        if (typeof d.chime === 'boolean') state.chime = d.chime;
+        if (Array.isArray(d.logs)) state.logs = d.logs;
+      } catch (_) {}
+    }
+
+    function exportLogsCsv() {
+      if (state.logs.length === 0) {
+        showToast('ยังไม่มีรายการสำหรับส่งออก');
+        return;
+      }
+      const rows = [['เวลา', 'ช่องทาง', 'จำนวนเงิน (บาท)', 'ข้อความที่ประกาศ']];
+      state.logs.forEach(l => rows.push([l.time, l.bank, l.amount, `"${l.text.replace(/"/g, '""')}"`]));
+      const csv = '\uFEFF' + rows.map(r => r.join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `payspeaker_logs_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('ดาวน์โหลดไฟล์ CSV เรียบร้อยแล้ว');
+    }
+
+    async function handleBluetoothConnect() {
+      const shop = STORE_PROFILES[state.profile].name;
+      if (navigator.bluetooth && navigator.bluetooth.requestDevice) {
+        try {
+          const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
+          document.getElementById('btStatusLabel').textContent = device.name || 'เชื่อมต่อแล้ว';
+          speakText(`เชื่อมต่อลำโพงบลูทูธ ${device.name || ''} สำหรับ ${shop} เรียบร้อยแล้วค่ะ`);
+          return;
+        } catch (err) {
+          // User cancelled or blocked in preview iframe -> fall back to audio test
+        }
+      }
+      speakText(`ทดสอบเสียงลำโพงบลูทูธ ${shop} พร้อมใช้งานค่ะ`);
+      showToast('สำหรับลำโพงเสียง แนะนำจับคู่บลูทูธในตั้งค่ามือถือแล้วกดทดสอบเสียงได้เลย');
+    }
+
+    function init() {
+      loadPrefs();
+      renderQuickPads();
+      renderSalesCards();
+      renderCatalog();
+      renderLogs();
+      lucide.createIcons();
+
+      document.getElementById('profileSelect').value = state.profile;
+      document.getElementById('rateSlider').value = Math.round(state.rate * 100);
+      document.getElementById('rateLabel').textContent = `${state.rate.toFixed(1)}x`;
+      document.getElementById('pitchSlider').value = Math.round(state.pitch * 100);
+      document.getElementById('pitchLabel').textContent = state.pitch.toFixed(1);
+      document.getElementById('chimeToggle').checked = state.chime;
+
+      loadVoices();
+      if ('speechSynthesis' in window) window.speechSynthesis.onvoiceschanged = loadVoices;
+
+      document.querySelectorAll('.tab-btn, .tab-btn-mobile').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      document.getElementById('profileSelect').addEventListener('change', (e) => {
+        state.profile = e.target.value; savePrefs();
+        showToast(`สลับโปรไฟล์เป็น ${STORE_PROFILES[state.profile].short}`);
+      });
+
+      document.getElementById('btScanBtn').addEventListener('click', handleBluetoothConnect);
+      document.getElementById('stopSpeechBtn').addEventListener('click', stopSpeaking);
+
+      document.getElementById('voiceSelect').addEventListener('change', (e) => { state.selectedVoiceURI = e.target.value; });
+      document.getElementById('rateSlider').addEventListener('input', (e) => {
+        state.rate = Number(e.target.value) / 100;
+        document.getElementById('rateLabel').textContent = `${state.rate.toFixed(1)}x`; savePrefs();
+      });
+      document.getElementById('pitchSlider').addEventListener('input', (e) => {
+        state.pitch = Number(e.target.value) / 100;
+        document.getElementById('pitchLabel').textContent = state.pitch.toFixed(1); savePrefs();
+      });
+      document.getElementById('chimeToggle').addEventListener('change', (e) => {
+        state.chime = e.target.checked; savePrefs();
+      });
+
+      document.querySelectorAll('[data-sample-notif]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.getElementById('notifInput').value = btn.dataset.sampleNotif;
+          parseBankNotification(btn.dataset.sampleNotif);
+        });
+      });
+
+      document.getElementById('notifParserForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        parseBankNotification(document.getElementById('notifInput').value);
+      });
+
+      document.getElementById('quickPadsGrid').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-amount]');
+        if (btn) announcePayment(btn.dataset.amount, btn.dataset.bank, 'std', btn.dataset.speakId);
+      });
+
+      document.getElementById('customTtsForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        announcePayment(document.getElementById('customAmount').value, document.getElementById('customBank').value, document.getElementById('customTemplate').value);
+      });
+
+      document.getElementById('txLogList').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-replay-idx]');
+        if (!btn) return;
+        const item = state.logs[Number(btn.dataset.replayIdx)];
+        if (item) speakText(item.text);
+      });
+
+      document.getElementById('exportCsvBtn').addEventListener('click', exportLogsCsv);
+      document.getElementById('clearLogBtn').addEventListener('click', () => {
+        state.logs = []; savePrefs(); renderLogs(); showToast('ล้างประวัติเรียบร้อย');
+      });
+
+      ['pitchPadsGrid', 'objectionPadsGrid'].forEach(id => {
+        document.getElementById(id).addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-speech]');
+          if (btn) speakText(btn.dataset.speech, btn.dataset.speakId);
+        });
+      });
+
+      document.getElementById('catalogGrid').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-demo-price]');
+        if (btn) announcePayment(btn.dataset.demoPrice.replace(/[^\d]/g, ''), 'พร้อมเพย์', 'shop');
+      });
+
+      document.getElementById('readSetupBtn').addEventListener('click', () => {
+        speakText(SETUP_STEPS.map((s, i) => `ขั้นตอนที่ ${i + 1} ${s}`).join(' '));
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
